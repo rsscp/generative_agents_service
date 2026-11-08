@@ -147,3 +147,13 @@ class ChatMessage(BaseModel):
     content: Optional[str] = None
     reasoning: Optional[str] = None
     tool_calls: Optional[list[Dict]] = None
+
+
+class FeedbackProcessingSchema(BaseModel):
+    thought: str = Field(description="String representing a thought that continues Recent Thoughts, derived from your goals, memories, previous thoughts, current state of the world and the newly perceived Event")
+    poignancy: int = Field(description="Integer value between 0 and 100 representing the overall importance of the event presented at Event")
+
+
+class ThoughtAndSuggestionSchema(BaseModel):
+    thought: str = Field(description="String representing a thought that continues Recent Thoughts, derived from your goals, memories, previous thoughts and the current state of the world")
+    next_action_suggestion: str = Field(description="Suggestion of what the next immediate action should be")

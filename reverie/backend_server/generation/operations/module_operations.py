@@ -1,16 +1,19 @@
 from pydantic import BaseModel, Field
 
-from persona.aid import AgentRoutine, ChatMessage, GroundingSequence, Schema, Tool, ToolCall, ToolSimplified
+from persona.aid import AgentRoutine, ChatMessage, FeedbackProcessingSchema, GroundingSequence, Schema, ThoughtAndSuggestionSchema, Tool, ToolCall, ToolSimplified
 from generation.prompt_building import *
 from generation.requests import llm_request
 from persona.aid import CoreNode
 from persona.aid import ChatMessage
+from persona.logger import MessageLog, OperationLogger
 from standard import FOCAL_POINT_SCHEMA, FOCAL_POINT_AUX_SCHEMAS, ROUTINE_SELECTION_SCHEMA, STANDARD_INSTRUCTIONS, STANDARD_ROUTINE_SELECTION_INSTRUCTIONS, FocalPointsSchema, GroundSchema, PlanSchema, ThoughtSchema, RoutineSelectionSchema
 from persona.agent import Agent
 from typing import Dict, Optional, Any
 from utils import increment_prompt_log_counter, log_text
 
 import json
+
+from persona.logger import current_run_logger
 
 
 done = False
@@ -21,6 +24,9 @@ def gen_plan(
     relevant_memory: Dict,
     entities: list[Dict]
 ):
+    message_logs: list[MessageLog] = []
+    log_code: str = "plan"
+    
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
         memory = relevant_memory,
@@ -36,14 +42,40 @@ def gen_plan(
             ChatMessage(role="system", content=system_prompt),
             ChatMessage(role="user", content=user_prompt)
         ],
+        tools = [Tool.create(t) for t in agent.blackboard.generic_tools.values()],
+        tool_choice = "none",
         log_name = "plan",
         content_format = "json"
     )
 
+    message_logs += [
+        MessageLog(
+            role="system",
+            content_txt=system_prompt
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt
+        )
+    ]
+
     if content is not None:
-        increment_prompt_log_counter()
-        return clean_up_plan(content)
+        clean_content = clean_up_plan(content)
+        
+        message_logs.append(MessageLog(
+            role="assistant",
+            content_json=clean_content.dict()
+        ))
+        current_run_logger.log(log_code, message_logs)
+        
+        return clean_content
     else:
+        message_logs.append(MessageLog(
+            role="assistant",
+            errors=["Content was null while generating plan"]
+        ))
+        current_run_logger.log(log_code, message_logs)
+
         raise Exception("Content was null while generating plan")
 
 
@@ -63,10 +95,13 @@ def gen_grounding(
     #     "Only produce actions which are suggested by these tags, otherwise default to the action 'Complete this task'"
     # ])
 
+    message_logs: list[MessageLog] = []
+    log_code: str = "ground"
+
     system_prompt = create_instructions_sec([
         "Respond with natural text",
         "Limit your response to less then 50 words"
-    ])
+    ]) + create_mainschema_sec(ThoughtAndSuggestionSchema.schema_json())
 
     user_prompt = \
         create_state_sec(relevant_state) \
@@ -78,30 +113,47 @@ def gen_grounding(
         #+ create_mainschema_sec(CustomSchemaA.schema_json(indent=4))
         #+ create_current_task_sec(plan_task) \
 
+    if failed_action is not None:
+        user_prompt += create_failed_action_sec(failed_action)
+
+    tools = [Tool.create(t) for t in agent.blackboard.generic_tools.values()]
+
     messages = [
         ChatMessage(role="system", content=system_prompt),
         ChatMessage(role="user", content=user_prompt)
     ]
+
+    message_logs += [
+        MessageLog(
+            role="system",
+            content_txt=system_prompt,
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt,
+        )
+    ]
         
     content, tool_calls = llm_request(
         messages = messages,
-        log_name = "ground_phase_1",
         content_format = "text",
-        tools = [Tool.create(t) for t in agent.blackboard.generic_tools.values()]
-    )
+        tools = tools,
+        tool_choice = "none"
+    ) 
 
     if content is None:
-        log_text("No content was created", "error")
-        raise Exception("Content is null at generation of fist phase of grounding")
-    else:
-        increment_prompt_log_counter()
+        message_logs.append(MessageLog(
+            role="assistant",
+            tools=tools,
+            errors=["No content was created"]
+        ))
+        current_run_logger.log(log_code, message_logs)
+        raise Exception("Content is null at generation of fist phase of grounding") 
 
-    agent.recall.add_recent_thought(content)
+    reasoning = clean_up_thought_before_action(content)
+    thought = reasoning.thought
 
     user_prompt = "Now produce tool calls that attempt to execute the action you indicated"
-
-    if failed_action is not None:
-        user_prompt += create_failed_action_sec(failed_action)
 
     reasoning_message = ChatMessage(role = "assistant")
     if content is not None:
@@ -114,38 +166,58 @@ def gen_grounding(
         ChatMessage(role="user", content=user_prompt)
     ]
 
+    message_logs += [
+        MessageLog(
+            role="assistant",
+            content_json=reasoning.dict(),
+            tools=tools
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt,
+        )
+    ]
+
+    tools = [Tool.create(t) \
+        for t in agent.blackboard.generic_tools.values()
+        if t.enabled
+        if False not in [
+            a.enum is not None and len(a.enum) > 0
+            for a in t.arguments.values()
+        ]]
+
     valid = False
     errors: list[str] = []
     final = None
     while not valid:
         content, tool_calls = llm_request(
             messages = messages,
-            tools = [
-                Tool.create(t)
-                for t in agent.blackboard.generic_tools.values()
-                if t.enabled
-                if False not in [
-                    a.enum is not None and len(a.enum) > 0
-                    for a in t.arguments.values()
-                ]
-            ],
+            tools = tools,
+            tool_choice = "required",
             content_format = "text",
             log_name = "ground_phase_2",
         )
 
-        new_message = ChatMessage(role = "assistant")
+        new_message = ChatMessage(role="assistant")
+        new_message_log = MessageLog(
+            role="assistant",
+            tools=tools
+        )
+
         if content is not None:
             new_message.content = content
+            new_message_log.content_txt = content
         if tool_calls is not None:
             new_message.tool_calls = tool_calls
+            new_message_log.tool_calls = tool_calls
+        else:
+            new_message_log.errors = ["No tool calls were created", "error"]
+            message_logs.append(new_message_log)
+            current_run_logger.log("ground", message_logs)
+            raise Exception("Tool_calls is null at generation of second phase of grounding")
 
         messages.append(new_message)
-
-        if tool_calls is None:
-            log_text("No tool calls were created", "error")
-            raise Exception("Tool_calls is null at generation of second phase of grounding")
-        else:
-            increment_prompt_log_counter()
+        message_logs.append(new_message_log)
 
         try:
             final = [ToolCall(name=d["function"]["name"], arguments=json.loads(d["function"]["arguments"])) for d in tool_calls]
@@ -153,14 +225,22 @@ def gen_grounding(
         except json.JSONDecodeError as ex:
             errors = [f"Your response either didn't respect the schema or was ill-formated"]
 
-        messages.append(ChatMessage(role="user", content= \
-            "Your response includes the following errors:\n" + "\n".join([f"\t- {err}" for err in errors]) + "\n\n" + \
-            "Provide a new response that corrects those errors"
-        ))
+        if not valid:
+            prompt = \
+                "Your response includes the following errors:\n" + "\n".join([f"\t- {err}" for err in errors]) + "\n\n" + \
+                "Provide a new tool call corrects those errors"
+            messages.append(ChatMessage(
+                role="user",
+                content=prompt
+            ))
+            message_logs.append(MessageLog(
+                role="user",
+                content_txt=prompt,
+            ))
 
-    increment_prompt_log_counter()
+    current_run_logger.log(log_code, message_logs)
 
-    return final
+    return thought, final
 
 
 def gen_routine_selection(
@@ -168,6 +248,9 @@ def gen_routine_selection(
     relevant_state: Dict,
     relevant_memory: Dict,
 ):
+    message_logs: list[MessageLog] = []
+    log_code: str = "routine_goal"
+    
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
         memory = relevant_memory,
@@ -185,10 +268,34 @@ def gen_routine_selection(
         content_format = "json"
     )
 
+    message_logs += [
+        MessageLog(
+            role="system",
+            content_txt=system_prompt
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt
+        )
+    ]
+
     if content is not None:
-        increment_prompt_log_counter()
-        return clean_up_routine_selection(content)
+        clean_content = clean_up_routine_selection(content)
+        
+        message_logs.append(MessageLog(
+            role="assistant",
+            content_json=clean_content.dict()
+        ))
+        current_run_logger.log(log_code, message_logs)
+        
+        return clean_content
     else:
+        message_logs.append(MessageLog(
+            role="assistant",
+            errors=["Content was null while generating routine selection and goal"]
+        ))
+        current_run_logger.log(log_code, message_logs)
+        
         raise Exception("Content was null while generating routine selection and goal")
 
 
@@ -198,6 +305,9 @@ def gen_focal_points(
     relevant_memory: Dict,
     length: int = 3
 ):
+    message_logs: list[MessageLog] = []
+    log_code: str = "focal_points"
+    
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
         memory = relevant_memory,
@@ -214,27 +324,56 @@ def gen_focal_points(
         content_format = "json"
     )
 
+    message_logs += [
+        MessageLog(
+            role="system",
+            content_txt=system_prompt
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt
+        )
+    ]
+
     if content is not None:
-        increment_prompt_log_counter()
-        return clean_up_focal_points(content)
+        clean_content = clean_up_focal_points(content)
+                
+        message_logs.append(MessageLog(
+            role="assistant",
+            content_json=clean_content.dict()
+        ))
+        current_run_logger.log(log_code, message_logs)
+        
+        return clean_content
     else:
+        message_logs.append(MessageLog(
+            role="assistant",
+            errors=["Content was null while generating focal_points"]
+        ))
+        current_run_logger.log(log_code, message_logs)
+
         raise Exception("Content was null while generating focal_points")
 
 
 def gen_node_poignancy(
     agent: Agent,
     relevant_memory: Dict,
+    entities: list[Dict],
     description: str
-) -> int:
+) -> FeedbackProcessingSchema:
+    message_logs: list[MessageLog] = []
+    log_code: str = "poignancy"
+    
     system_prompt = create_instructions_sec([
-        "Your response will be a single integer, between 0 and 100, which reflects the importance of the information contained in the presented object",
-        "Your response will not contain JSON or aditional text"
-    ])
+        "Your response will be a JSON object",
+        "Your response object will follow the schema defined in Response Schema Definition"
+    ]) + create_mainschema_sec(json.dumps(json.loads(FeedbackProcessingSchema.schema_json()), indent=4))
 
     user_prompt = create_goal_sec(agent.plan.goal) \
         + create_memory_sec(relevant_memory) \
-        + create_event_sec(description) \
-        + create_task_sec("Respond with an integer between 0 and 100 representing the overall importance of the event presented in Event")
+        + create_entities_sec(entities) \
+        + create_observations_sec(agent.observation_description) \
+        + create_event_sec(description)
 
     content, tool_calls = llm_request(
         messages = [
@@ -242,13 +381,37 @@ def gen_node_poignancy(
             ChatMessage(role="user", content=user_prompt)
         ],
         log_name = "poignancy",
-        content_format = "text"
+        content_format = "json"
     )
 
+    message_logs += [
+        MessageLog(
+            role="system",
+            content_txt=system_prompt
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt
+        )
+    ]
+
     if content is not None:
-        increment_prompt_log_counter()
-        return clean_up_node_poignancy(content)
+        clean_content = clean_up_node_poignancy(content)
+                        
+        message_logs.append(MessageLog(
+            role="assistant",
+            content_json=clean_content.dict()
+        ))
+        current_run_logger.log(log_code, message_logs)
+
+        return clean_content
     else:
+        message_logs.append(MessageLog(
+            role="assistant",
+            errors=["Content was null while generating node poignancy"]
+        ))
+        current_run_logger.log(log_code, message_logs)
+
         raise Exception("Content was null while generating node poignancy")
 
 
@@ -258,6 +421,14 @@ def gen_thought(
     relevant_memory: Dict,
     entities: list[Dict]
 ):
+    message_logs: list[MessageLog] = []
+    log_code: str = "poignancy"
+    
+    system_prompt = create_instructions_sec([
+        "Your response will be a JSON object",
+        "Your response object will follow the schema defined in Response Schema Definition"
+    ]) + create_mainschema_sec(json.dumps(json.loads(FeedbackProcessingSchema.schema_json()), indent=4))
+    
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
         goal = agent.plan.goal,
@@ -268,6 +439,7 @@ def gen_thought(
         #aux_schemas = agent.settings.reflection.aux_schemas,
         task = "Make a thought."
     )
+
     content, tool_calls = llm_request(
         messages = [
             ChatMessage(role="system", content=system_prompt),
@@ -277,10 +449,34 @@ def gen_thought(
         content_format = "json"
     )
 
+    message_logs += [
+        MessageLog(
+            role="system",
+            content_txt=system_prompt
+        ),
+        MessageLog(
+            role="user",
+            content_txt=user_prompt
+        )
+    ]
+
     if content is not None:
-        increment_prompt_log_counter()
-        return clean_up_thought(content)
+        clean_content = clean_up_thought(content)
+                                
+        message_logs.append(MessageLog(
+            role="assistant",
+            content_json=clean_content.dict()
+        ))
+        current_run_logger.log(log_code, message_logs)
+
+        return clean_content
     else:
+        message_logs.append(MessageLog(
+            role="assistant",
+            errors=["Content was null while generating thought"]
+        ))
+        current_run_logger.log(log_code, message_logs)
+
         raise Exception("Content was null while generating thought")
 
 
@@ -288,9 +484,18 @@ def clean_up_plan(response_string: str) -> PlanSchema:
     start = response_string.find('{')
     end = response_string.rfind('}') + 1
     clean_string = response_string[start:end]
-    obj = json.loads(clean_string)
+    obj = PlanSchema.parse_obj(json.loads(clean_string))
 
-    return PlanSchema.parse_obj(obj)
+    return obj
+
+
+def clean_up_thought_before_action(response_string: str) -> ThoughtAndSuggestionSchema:
+    start = response_string.find('{')
+    end = response_string.rfind('}') + 1
+    clean_string = response_string[start:end]
+    obj = ThoughtAndSuggestionSchema.parse_obj(json.loads(clean_string))
+
+    return obj
 
 
 def clean_up_ground(response_string: str) -> GroundSchema:
@@ -311,8 +516,13 @@ def clean_up_focal_points(response_string: str) -> FocalPointsSchema:
     return FocalPointsSchema.parse_obj(obj)
 
 
-def clean_up_node_poignancy(response_string: str) -> int:
-    return int(response_string)
+def clean_up_node_poignancy(response_string: str) -> FeedbackProcessingSchema:
+    start = response_string.find('{')
+    end = response_string.rfind('}') + 1
+    clean_string = response_string[start:end]
+    obj = json.loads(clean_string)
+
+    return FeedbackProcessingSchema.parse_obj(obj)
 
 
 def clean_up_routine_selection(response_string) -> RoutineSelectionSchema:
@@ -341,7 +551,7 @@ def validate_ground(final: list[ToolCall], tools: list[ToolSimplified]) -> tuple
         tool_match = next((t for t in tools if t.name == call.name), None)
         if tool_match is None:
             result = False
-            errors.append(f"You called '{call.name}', this tool does not exist")
+            errors.append(f"You called '{call.name}', this tool was not presented to you at the time")
         else:
             for key, arg in call.arguments.items():
                 arg_match = tool_match.arguments.get(key)
@@ -378,8 +588,6 @@ def create_standard_prompt(
         system_prompt += create_instructions_sec(instructions)
     if schema is not None:
         system_prompt += create_mainschema_sec(schema)
-    if tools is not None:
-        system_prompt += create_tools_sec(tools)
 
     ### User prompt
     if routines is not None:

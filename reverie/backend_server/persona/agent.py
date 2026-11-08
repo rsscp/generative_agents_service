@@ -306,6 +306,8 @@ class Agent:
     self.routines = routines
     self.plan = plan
 
+    self.observation_description = "None"
+
     pas_common_keys = \
       set(settings.planning.aux_schemas.keys()) & \
       set(PLAN_AUX_SCHEMAS.keys())

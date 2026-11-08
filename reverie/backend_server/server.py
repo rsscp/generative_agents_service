@@ -181,6 +181,7 @@ def next_action(agent_id: str, request: NextActionRequest):
         elif signal == "needs_ground":
             op_ground(agent, False)
         elif correction:
+            print("<<<Here>>>")
             agent.plan.empty_task()
             signal, action = "", None
             correction = False

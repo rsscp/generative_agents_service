@@ -1,6 +1,6 @@
 from typing import Dict, Optional
 
-from persona.aid import Property, AgentRoutine, Schema, Tool, ToolCall
+from persona.aid import Property, AgentRoutine, Schema, Tool, ToolCall, ToolSimplified
 from persona.memory_structures.memory_blocks.node import MemoryNode
 
 import json
@@ -20,11 +20,18 @@ def create_event_sec(description: str):
     return result
 
 
+def create_observations_sec(description: str):
+    result = "# Observations\n"
+    result += description + "\n\n"
+
+    return result
+
+
 def create_schema_str(header: str, fields: list[str], schema: Dict) -> str:
     string = f"{header} Fields\n"
     string += "".join([f"- {f}\n" for f in fields])
     string += f"{header} Schema\n"
-    string += json.dumps(schema, indent=4) + "\n"
+    string += json.dumps(schema, indent=4, ensure_ascii=False) + "\n"
 
     return string
 
@@ -75,7 +82,7 @@ def create_tool_schema_str(header: str, args: list[str], schema: Dict) -> str:
     string = f"{header} Arguments\n"
     string += "".join([f"- {f}\n" for f in args]) + "\n"
     string += f"{header} Schema\n"
-    string += json.dumps(schema, indent=4) + "\n\n"
+    string += json.dumps(schema, indent=4, ensure_ascii=False) + "\n\n"
     return string
 
 
@@ -100,20 +107,9 @@ def get_tool_schema_ready(tool_name: str, schema: Dict[str, Property]) -> tuple[
     return arg_list, json_schema
 
 
-def create_tools_sec(tools: list[Tool]) -> str:
+def create_tools_sec(tools: list[ToolSimplified]) -> str:
     result = "# Available Tools\n"
-
-    result += json.dumps([{
-        "name": t.function.name,
-        "description": t.function.description,
-        "arguments": {
-            k: {
-                "type": p.type,
-                "description": p.description,
-                "enum": p.enum
-            }
-        for k, p in t.function.parameters.properties.items()}
-    } for t in tools], indent=4)
+    result += json.dumps([t.dict() for t in tools], indent=4, ensure_ascii=False) + "\n\n"
 
     # for tool in tools:
     #     result += f"## {tool.function.name}\n"
@@ -128,7 +124,7 @@ def create_routines_sec(routines: list[AgentRoutine]) -> str:
     result = "# Available Routines\n"
     #for routine in routines:
     #    result += f"- {routine.name}: {routine.description}"
-    result += json.dumps([r.dict() for r in routines], indent=4) + "\n\n"
+    result += json.dumps([r.dict() for r in routines], indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
@@ -142,49 +138,49 @@ def create_goal_sec(goal: str) -> str:
 
 def create_state_sec(state: Dict) -> str:
     result = "# State\n"
-    result += json.dumps(state, indent=4) + "\n\n"
+    result += json.dumps(state, indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
 
 def create_memory_sec(memory: Dict) -> str:
     result = "# Memory\n"
-    result += json.dumps(memory, indent=4) + "\n\n"
+    result += json.dumps(memory, indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
 
 def create_entities_sec(entities: list[Dict]):
     result = "# Entity Instances\n"
-    result += json.dumps(entities, indent=4) + "\n\n"
+    result += json.dumps(entities, indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
 
 def create_recent_thoughts_sec(thoughts: list[str]):
     result = "# Recent Thoughts\n"
-    result += json.dumps(thoughts, indent=4) + "\n\n"
+    result += json.dumps(thoughts, indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
 
 def create_affordances_sec(affordances: list[Dict]):
     result = "# Entity Affordances\n"
-    result += json.dumps(affordances, indent=4) + "\n\n"
+    result += json.dumps(affordances, indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
 
 def create_object_sec(object: Dict) -> str:
     result = "# Object"
-    result += json.dumps(object, indent=4) + "\n\n"
+    result += json.dumps(object, indent=4, ensure_ascii=False) + "\n\n"
 
     return result
 
 
 def create_core_nodes_sec(core_nodes: list[MemoryNode]) -> str:
     result = "# Core Memories"
-    result += json.dumps([node.core.description for node in core_nodes], indent=4)
+    result += json.dumps([node.core.description for node in core_nodes], indent=4, ensure_ascii=False)
 
     return result
 
@@ -197,9 +193,9 @@ def create_task_sec(
     result = "# Task\n"
 
     if plan_task is not None:
-        result += f"The task being deconstruncted is:\n{json.dumps(plan_task, indent=4)}\n"
+        result += f"The task being deconstruncted is:\n{json.dumps(plan_task, indent=4, ensure_ascii=False)}\n"
     if actions_taken is not None:
-        result += f"The tool calls in this list have already been executed:\n{json.dumps([action.dict() for action in actions_taken], indent=4)}\n"
+        result += f"The tool calls in this list have already been executed:\n{json.dumps([action.dict() for action in actions_taken], indent=4, ensure_ascii=False)}\n"
 
     return result + task
 
@@ -209,4 +205,4 @@ def create_current_task_sec(task: str):
 
 
 def create_failed_action_sec(failed_action: ToolCall):
-    return f"# Errors\nThis action was attempted and failed:{json.dumps(failed_action.dict(), indent=4)}\nYou may not attempt it again"
+    return f"# Errors\nThis action was attempted and failed:{json.dumps(failed_action.dict(), indent=4, ensure_ascii=False)}\nYou may not attempt it again"

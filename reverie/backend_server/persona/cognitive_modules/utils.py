@@ -25,7 +25,7 @@ def get_op_foundations(agent: Agent):
     context = {
         sec_name: sec
         for sec_name, sec in context.items()
-        if len(sec) > 0
+        if len(sec) > 0 and sec_name != "events"
     }
 
     state = {key: agent.blackboard.state[key] for key in agent.settings.planning.contract.state_keys}
@@ -38,21 +38,51 @@ def get_op_foundations(agent: Agent):
         for value in property.enum
     ])
 
+    '''
     entities = [
         {
             "entity_id": entity.id,
             "description": entity.description,
-            "relations": {
-                id: {
+            "relations": [{
                     "description": detail.description,
-                    "snapshots": detail.entity_snapshots,
+                    "dict": {
+                        key: snapshot
+                    for key, snapshot in detail.entity_snapshots.items()
+                    if key not in agent.blackboard.attended_entities.keys()},
                 }
                 for id, detail in entity.relations.items()
-            }
+            ],
+            "tool_call_usability": entity.id in relevant_entity_ids
         }
         for entity in agent.blackboard.attended_entities.values()
-        if entity.id in relevant_entity_ids
     ]
+    '''
+
+    entities = []
+
+    for entity in agent.blackboard.attended_entities.values():
+        readyEntity = {
+            "entity_id": entity.id,
+            "description": entity.description,
+            "tool_call_usability": entity.id in relevant_entity_ids
+        }
+
+        if len(entity.relations.items()) > 0:
+            readyEntity["relations"] = []
+
+        for detail in entity.relations.values():
+            readyEntity["relations"].append({
+                "description": detail.description
+            })
+
+            if len(detail.entity_snapshots) > 0:
+                readyEntity["relations"][-1]["dict"] = {
+                    key: snapshot
+                    for key, snapshot in detail.entity_snapshots.items()
+                    if key not in agent.blackboard.attended_entities.keys()
+                }
+
+        entities.append(readyEntity)
 
     return state, context, entities
 

@@ -36,9 +36,10 @@ def op_feed_event(agent: Agent, event: CoreNode): #TODO make this call methods t
 def process_event(agent: Agent, event: CoreNode):
   state, context, entities = get_op_foundations(agent)
 
-  event_poignancy = gen_node_poignancy(agent, context, event.description)
+  processing = gen_node_poignancy(agent, context, entities, event.description)
 
-  agent.blackboard.importance_accumulator -= event_poignancy
+  agent.recall.add_recent_thought(processing.thought)
+  agent.blackboard.importance_accumulator -= processing.poignancy
   agent.blackboard.events_since_reflection += 1
 
   if should_reflect(agent):
