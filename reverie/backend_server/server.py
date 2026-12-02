@@ -144,7 +144,6 @@ def grounded_request(agent_id: str):
 
 # Feedback requests
 
-
 @app.post("/simulation/agents/{agent_id}/feedback", response_model=str)
 def feeback_request(agent_id: str, request: FeedbackRequest):
     agent = sim.get_agent(agent_id)

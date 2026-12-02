@@ -35,7 +35,7 @@ def op_ground(agent: Agent, correction: bool):
     if correction:
         failed_action = agent.plan.current_action
 
-    thought, calls = gen_grounding(
+    reasoning, calls = gen_grounding(
         agent,
         state,
         context, 
@@ -44,7 +44,7 @@ def op_ground(agent: Agent, correction: bool):
         failed_action
     ) #TODO include in gen the logic for this to addon actions instead of generating an entirely new sequence. Or make the agent plan one action at a time, at the request of the client
 
-    agent.recall.add_recent_thought(thought)
+    agent.recall.add_recent_thought(reasoning.dict())
     
     if calls is not None:
         agent.plan.enqueue_actions(calls)

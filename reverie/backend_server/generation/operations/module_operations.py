@@ -100,16 +100,19 @@ def gen_grounding(
 
     system_prompt = create_instructions_sec([
         "Respond with natural text",
-        "Limit your response to less then 50 words"
-    ]) + create_mainschema_sec(ThoughtAndSuggestionSchema.schema_json())
+        "Limit your response to less then 50 words",
+        "Recent thoughts only describes thoughts that might not have been acted on, so analyse the world state described by State and Entity Instances to determine what progress has been made towards your goal",
+        "Tools marked [NOT AVAILABLE] are known actions that cannot currently be executed. They may be considered for future actions, but must never be selected as the next immediate action."
+    ]) + create_mainschema_sec(json.dumps(ThoughtAndSuggestionSchema.schema(), indent=4))
 
     user_prompt = \
         create_state_sec(relevant_state) \
         + create_memory_sec(relevant_memory) \
         + create_entities_sec(entities) \
-        + create_goal_sec(agent.plan.goal) \
         + create_recent_thoughts_sec(agent.recall.recent_thoughts) \
-        + create_task_sec("Continue the thought sequence in by adding a thought derived from your goals, memories, previous thoughts and the current state of the world. Also finish with a suggestion to what the next immediate action should be, for example in the format: 'Next call: <chosen action>'.")
+        + create_userprompt_tools(agent.blackboard.generic_tools) \
+        + create_goal_sec(agent.plan.goal) \
+        + create_task_sec("Answer according to the provided response schema")#"Continue the thought sequence in Recent Thoughts by adding a thought derived from your goals, memories, previous thoughts and the current state of the world. Also finish with a suggestion to what the next immediate action should be, for example in the format: 'Next call: <chosen action>'.")
         #+ create_mainschema_sec(CustomSchemaA.schema_json(indent=4))
         #+ create_current_task_sec(plan_task) \
 
@@ -137,21 +140,18 @@ def gen_grounding(
     content, tool_calls = llm_request(
         messages = messages,
         content_format = "text",
-        tools = tools,
         tool_choice = "none"
     ) 
 
     if content is None:
         message_logs.append(MessageLog(
             role="assistant",
-            tools=tools,
             errors=["No content was created"]
         ))
         current_run_logger.log(log_code, message_logs)
         raise Exception("Content is null at generation of fist phase of grounding") 
 
     reasoning = clean_up_thought_before_action(content)
-    thought = reasoning.thought
 
     user_prompt = "Now produce tool calls that attempt to execute the action you indicated"
 
@@ -178,13 +178,15 @@ def gen_grounding(
         )
     ]
 
-    tools = [Tool.create(t) \
+    tools = [
+        Tool.create(t) \
         for t in agent.blackboard.generic_tools.values()
         if t.enabled
         if False not in [
             a.enum is not None and len(a.enum) > 0
             for a in t.arguments.values()
-        ]]
+        ]
+    ]
 
     valid = False
     errors: list[str] = []
@@ -240,7 +242,7 @@ def gen_grounding(
 
     current_run_logger.log(log_code, message_logs)
 
-    return thought, final
+    return reasoning, final
 
 
 def gen_routine_selection(

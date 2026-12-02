@@ -38,7 +38,7 @@ def process_event(agent: Agent, event: CoreNode):
 
   processing = gen_node_poignancy(agent, context, entities, event.description)
 
-  agent.recall.add_recent_thought(processing.thought)
+  agent.recall.add_recent_thought(processing.dict())
   agent.blackboard.importance_accumulator -= processing.poignancy
   agent.blackboard.events_since_reflection += 1
 

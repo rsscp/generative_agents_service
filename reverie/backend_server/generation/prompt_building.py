@@ -157,7 +157,7 @@ def create_entities_sec(entities: list[Dict]):
     return result
 
 
-def create_recent_thoughts_sec(thoughts: list[str]):
+def create_recent_thoughts_sec(thoughts: list[dict]):
     result = "# Recent Thoughts\n"
     result += json.dumps(thoughts, indent=4, ensure_ascii=False) + "\n\n"
 
@@ -206,3 +206,22 @@ def create_current_task_sec(task: str):
 
 def create_failed_action_sec(failed_action: ToolCall):
     return f"# Errors\nThis action was attempted and failed:{json.dumps(failed_action.dict(), indent=4, ensure_ascii=False)}\nYou may not attempt it again"
+
+def create_userprompt_tools(tools: Dict[str, ToolSimplified]):
+    tools_string = "# Tools\n\n"
+    
+    for t in tools.values():
+        tools_string += t.name + "(" + ", ".join(t.arguments.keys()) + ")"
+    
+        if t.enabled:
+            tools_string += "\n" + "\n".join([
+                arg + " ∈ {" + ", ".join(info.enum) + "}"
+                for arg, info in t.arguments.items()
+                if info.enum is not None
+            ]) + "\n"
+        else:
+            tools_string += " [NOT AVAILABLE]\n"
+    
+        tools_string += t.description + "\n\n"
+    
+    return tools_string

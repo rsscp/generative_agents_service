@@ -1,89 +1,40 @@
 from persona.agent import Agent, AgentSetup
+from persona.aid import Entity
 
 
 def get_op_foundations(agent: Agent):
     core = agent.recall.core
     cache = agent.recall.cache
 
-    context = {
-        sec_name: [
-            {
-                "memory": node.core.description,
-                "snapshots": node.core.entity_snapshots
-            }
-            for node in sec.values()
-        ]
-        for sec_name, sec in cache.sections.items()
-    }
-    context["core"] = [
-        {
-            "memory": node.core.description,
-            "snapshots": node.core.entity_snapshots
-        }
-        for node in core
-    ]
-    context = {
-        sec_name: sec
-        for sec_name, sec in context.items()
-        if len(sec) > 0 and sec_name != "events"
-    }
-
-    state = {key: agent.blackboard.state[key] for key in agent.settings.planning.contract.state_keys}
-
-    relevant_entity_ids = set([
+    context = []
+    known_entity_keys = set([
         value
         for tool in agent.blackboard.generic_tools.values()
         for property in tool.arguments.values()
         if property.enum is not None
         for value in property.enum
-    ])
-
-    '''
-    entities = [
-        {
-            "entity_id": entity.id,
-            "description": entity.description,
-            "relations": [{
-                    "description": detail.description,
-                    "dict": {
-                        key: snapshot
-                    for key, snapshot in detail.entity_snapshots.items()
-                    if key not in agent.blackboard.attended_entities.keys()},
-                }
-                for id, detail in entity.relations.items()
-            ],
-            "tool_call_usability": entity.id in relevant_entity_ids
-        }
+    ]).union([
+        mention
         for entity in agent.blackboard.attended_entities.values()
-    ]
-    '''
+        for mention in entity.relations.keys()
+    ]).difference(agent.blackboard.attended_entities.keys())
 
-    entities = []
+    for node in core:
+        context.append(node.core.description)
+        known_entity_keys.union(node.core.entity_snapshots.keys())
 
-    for entity in agent.blackboard.attended_entities.values():
-        readyEntity = {
-            "entity_id": entity.id,
-            "description": entity.description,
-            "tool_call_usability": entity.id in relevant_entity_ids
-        }
+    for sec in cache.sections.values():
+        for node in sec.values():
+            context.append(node.core.description)
+            known_entity_keys.union(node.core.entity_snapshots.keys())
 
-        if len(entity.relations.items()) > 0:
-            readyEntity["relations"] = []
+    state = {key: agent.blackboard.state[key] for key in agent.settings.planning.contract.state_keys}
 
-        for detail in entity.relations.values():
-            readyEntity["relations"].append({
-                "description": detail.description
-            })
-
-            if len(detail.entity_snapshots) > 0:
-                readyEntity["relations"][-1]["dict"] = {
-                    key: snapshot
-                    for key, snapshot in detail.entity_snapshots.items()
-                    if key not in agent.blackboard.attended_entities.keys()
-                }
-
-        entities.append(readyEntity)
-
+    entities = {
+        key: (False, agent.recall.entity_snapshots[key].)
+        for key in known_entity_keys
+    }
+                        
     return state, context, entities
 
 

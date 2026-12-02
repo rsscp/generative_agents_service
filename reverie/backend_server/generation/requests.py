@@ -152,7 +152,7 @@ def llm_request(
 
         if content_format == "json" and log_name is not None:
             clean_string = msg_content[start:end]
-            obj = json.loads(clean_string)
+            #obj = json.loads(clean_string)
             #log_json(obj, log_name)
         elif content_format == "text" and log_name is not None:
             #log_text(msg_content, log_name)

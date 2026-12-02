@@ -122,7 +122,7 @@ class Affordance(BaseModel):
 
 class CoreNode(BaseModel):
     description: str
-    entity_snapshots: Dict[str, str]
+    entity_snapshots: dict[str, str]
 
 
 class Entity(BaseModel):
@@ -138,7 +138,7 @@ class AgentRoutine(BaseModel):
 
 
 class SegmentedGround(BaseModel):
-    reasoning: list[str]
+    reasoning: list[dict]
     calls: list[ToolCall]
 
 
@@ -155,5 +155,5 @@ class FeedbackProcessingSchema(BaseModel):
 
 
 class ThoughtAndSuggestionSchema(BaseModel):
-    thought: str = Field(description="String representing a thought that continues Recent Thoughts, derived from your goals, memories, previous thoughts and the current state of the world")
-    next_action_suggestion: str = Field(description="Suggestion of what the next immediate action should be")
+    thought: str = Field(description="String representing a thought that continues Recent Thoughts by analysing your goals, memories and the current state of the world and determining the current situation, in order to aid the choice of the next action")
+    next_action_suggestion: ToolCall = Field(description="Suggestion of what the next immediate action should be, considering the available tools")
