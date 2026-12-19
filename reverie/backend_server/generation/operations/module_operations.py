@@ -9,7 +9,6 @@ from persona.logger import MessageLog, OperationLogger
 from standard import FOCAL_POINT_SCHEMA, FOCAL_POINT_AUX_SCHEMAS, ROUTINE_SELECTION_SCHEMA, STANDARD_INSTRUCTIONS, STANDARD_ROUTINE_SELECTION_INSTRUCTIONS, FocalPointsSchema, GroundSchema, PlanSchema, ThoughtSchema, RoutineSelectionSchema
 from persona.agent import Agent
 from typing import Dict, Optional, Any
-from utils import increment_prompt_log_counter, log_text
 
 import json
 
@@ -21,15 +20,15 @@ done = False
 def gen_plan(
     agent: Agent,
     relevant_state: Dict,
-    relevant_memory: Dict,
-    entities: list[Dict]
+    context: list[str],
+    entities: dict[str, tuple[bool, str]]
 ):
     message_logs: list[MessageLog] = []
     log_code: str = "plan"
     
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
-        memory = relevant_memory,
+        memory = context,
         entities = entities,
         goal = agent.plan.goal,
         tools = [Tool.create(t) for t in agent.blackboard.generic_tools.values()],
@@ -82,8 +81,8 @@ def gen_plan(
 def gen_grounding(
     agent: Agent,
     relevant_state: Dict,
-    relevant_memory: Dict,
-    entities: list[Dict],
+    context: list[str],
+    entities: dict[str, tuple[bool, str]],
     plan_task: Dict[str, Any],
     failed_action: Optional[ToolCall] = None
     #actions_taken: list[ToolCall]
@@ -99,15 +98,13 @@ def gen_grounding(
     log_code: str = "ground"
 
     system_prompt = create_instructions_sec([
-        "Respond with natural text",
-        "Limit your response to less then 50 words",
         "Recent thoughts only describes thoughts that might not have been acted on, so analyse the world state described by State and Entity Instances to determine what progress has been made towards your goal",
         "Tools marked [NOT AVAILABLE] are known actions that cannot currently be executed. They may be considered for future actions, but must never be selected as the next immediate action."
     ]) + create_mainschema_sec(json.dumps(ThoughtAndSuggestionSchema.schema(), indent=4))
 
     user_prompt = \
         create_state_sec(relevant_state) \
-        + create_memory_sec(relevant_memory) \
+        + create_memory_sec(context) \
         + create_entities_sec(entities) \
         + create_recent_thoughts_sec(agent.recall.recent_thoughts) \
         + create_userprompt_tools(agent.blackboard.generic_tools) \
@@ -248,14 +245,14 @@ def gen_grounding(
 def gen_routine_selection(
     routines: list[AgentRoutine],
     relevant_state: Dict,
-    relevant_memory: Dict,
+    context: list[str],
 ):
     message_logs: list[MessageLog] = []
     log_code: str = "routine_goal"
     
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
-        memory = relevant_memory,
+        memory = context,
         routines = routines,
         instructions = STANDARD_INSTRUCTIONS + STANDARD_ROUTINE_SELECTION_INSTRUCTIONS,
         schema = RoutineSelectionSchema.schema_json(indent=4),
@@ -304,7 +301,7 @@ def gen_routine_selection(
 def gen_focal_points(
     agent: Agent,
     relevant_state: Dict,
-    relevant_memory: Dict,
+    context: list[str],
     length: int = 3
 ):
     message_logs: list[MessageLog] = []
@@ -312,7 +309,7 @@ def gen_focal_points(
     
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
-        memory = relevant_memory,
+        memory = context,
         goal = agent.plan.goal,
         schema = FocalPointsSchema.schema_json(indent=4),
         task = f"Respond with a list of {length} focal points that would be useful for retrieval of memories for this agent."
@@ -359,8 +356,8 @@ def gen_focal_points(
 
 def gen_node_poignancy(
     agent: Agent,
-    relevant_memory: Dict,
-    entities: list[Dict],
+    context: list[str],
+    entities: dict[str, tuple[bool, str]],
     description: str
 ) -> FeedbackProcessingSchema:
     message_logs: list[MessageLog] = []
@@ -372,7 +369,7 @@ def gen_node_poignancy(
     ]) + create_mainschema_sec(json.dumps(json.loads(FeedbackProcessingSchema.schema_json()), indent=4))
 
     user_prompt = create_goal_sec(agent.plan.goal) \
-        + create_memory_sec(relevant_memory) \
+        + create_memory_sec(context) \
         + create_entities_sec(entities) \
         + create_observations_sec(agent.observation_description) \
         + create_event_sec(description)
@@ -420,8 +417,8 @@ def gen_node_poignancy(
 def gen_thought(
     agent: Agent,
     relevant_state: Dict,
-    relevant_memory: Dict,
-    entities: list[Dict]
+    context: list[str],
+    entities: dict[str, tuple[bool, str]]
 ):
     message_logs: list[MessageLog] = []
     log_code: str = "poignancy"
@@ -434,7 +431,7 @@ def gen_thought(
     system_prompt, user_prompt = create_standard_prompt(
         state = relevant_state,
         goal = agent.plan.goal,
-        memory = relevant_memory,
+        memory = context,
         entities = entities,
         instructions = agent.settings.reflection.instructions,
         schema = ThoughtSchema.schema_json(indent=4),
@@ -574,8 +571,8 @@ def create_standard_prompt(
     routines: Optional[list[AgentRoutine]] = None,
     goal: Optional[str] = None,
     state: Optional[Dict] = None,
-    memory: Optional[Dict] = None,
-    entities: Optional[list[Dict]] = None,
+    memory: Optional[list[str]] = None,
+    entities: Optional[dict[str, tuple[bool, str]]] = None,
     affordances: Optional[list[Dict]] = None,
     plan_task: Optional[Dict] = None,
     actions_taken: Optional[list[ToolCall]] = None,

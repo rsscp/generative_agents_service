@@ -68,7 +68,7 @@ def reflect(agent: Agent):
 
   #TODO to fill entities_snapshot, I need the agent to maintain snapshots of entities, which is basically what already happens with entity knowledge, but there should be two entity datastructures, one in blackboard with only currently attended entities and their actual current state and another in recall that assumes entries are outdated snapshots of entites, meaning it can even have various entries for the same object.
 
-  snapshots = {k: agent.recall.entity_snapshots[k] for k in response.entities_mentioned}
+  snapshots = {k: format_entity_description(agent.recall.entity_snapshots[k]) for k in response.entities_mentioned}
   
   agent.recall.memory.add_core("thoughts", CoreNode(
     description = response.description,

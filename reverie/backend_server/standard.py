@@ -2,8 +2,8 @@ from pydantic import BaseModel, Field
 from typing import Dict, Any
 from persona.aid import Property, SchemaField, SegmentedGround, Tool, Function, Parameters, ToolSimplified, ArgumentSimplified
 
-ENTITY_FENCES = ("*ID_", "*")
-SNAPSHOT_FENCES = ("*SNAP_", "*")
+ENTITY_FENCES = ("ID_", "_ID")
+SNAPSHOT_FENCES = ("*SNAP_", "_SNAP")
 
 #---------------------------
 

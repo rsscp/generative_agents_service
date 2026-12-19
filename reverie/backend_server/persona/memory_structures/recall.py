@@ -78,7 +78,7 @@ class Recall:
     self.memory: MemoryBox = MemoryBox(node_sections)
     self.cache: CacheBox = CacheBox({sec: [] for sec in node_sections.keys()})
     self.recent_thoughts: list[dict] = []
-    self.entity_snapshots: Dict[str, str] = {entity.id: entity.description for entity in entities}
+    self.entity_snapshots: Dict[str, Entity] = {entity.id: entity for entity in entities}
 
 
   def load_cache(self,
@@ -145,7 +145,7 @@ class Recall:
   def add_task_progress(self, task: str):
     node = node_from_core(CoreNode(
       description = task,
-      entity_snapshots = {id: self.entity_snapshots[id] for id in extract_ids(task)}
+      entity_snapshots = {id: format_entity_description(self.entity_snapshots[id]) for id in extract_ids(task)}
     ))
 
     self.memory.add("completed_tasks", node)
@@ -155,7 +155,7 @@ class Recall:
   def add_error(self, error: str):
     node = node_from_core(CoreNode(
       description = error,
-      entity_snapshots = {id: self.entity_snapshots[id] for id in extract_ids(error)}
+      entity_snapshots = {id: format_entity_description(self.entity_snapshots[id]) for id in extract_ids(error)}
     ))
     
     self.memory.add("errors", node)
@@ -171,11 +171,6 @@ class Recall:
     if new_batch is not None:
       self.cache.load_batch(new_batch)
       self.memory.load_batch(new_batch)
-
-
-  def update_entity_snapshots(self, snapshots: Dict[str, str]):
-    for k, v in snapshots.items():
-      self.entity_snapshots[k] = v
 
     
   def save(self, out_json):

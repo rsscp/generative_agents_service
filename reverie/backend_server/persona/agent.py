@@ -364,7 +364,7 @@ class Agent:
       }
     }
 
-    log_json(agent_json, "agent_snapshot")
+    #log_json(agent_json, "agent_snapshot")
 
 
   def set_plan(self, routine: AgentRoutine, goal: str): #TODO is this the best solution? This trusts that set_plan is called imidietly after create_agent and only then is the agent valid

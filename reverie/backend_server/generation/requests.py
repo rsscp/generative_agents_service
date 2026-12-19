@@ -6,7 +6,7 @@ from pathlib import Path
 from numpy.typing import NDArray
 
 from persona.aid import ChatMessage, Tool, ToolCall
-from utils import get_prompt_log_counter, increment_prompt_log_counter, run_log_name, log_json, log_text
+from utils import get_prompt_log_counter, increment_prompt_log_counter, run_log_name
 
 import numpy as np
 import requests
@@ -128,7 +128,11 @@ def llm_request(
         print("Exception repr:", repr(exc), flush=True)
         raise
 
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.exceptions.HTTPError as e:
+        print("HTTPEXCEPTIONMESSAGE:", response.text)
+        time.sleep(30)
     data = response.json()
 
     #log_json({

@@ -131,6 +131,9 @@ class Entity(BaseModel):
     description: str
     relations: Dict[str, CoreNode]
 
+    def format_entity_description(self) -> str:
+        return self.description + (("\n" + "\n".join([rel.description for rel in self.relations.values()])) if self.relations is not None and len(self.relations.items()) > 0 else "")
+
 
 class AgentRoutine(BaseModel):
     name: str

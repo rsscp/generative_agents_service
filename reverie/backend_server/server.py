@@ -152,11 +152,11 @@ def feeback_request(agent_id: str, request: FeedbackRequest):
         agent.blackboard.state = request.state
     if request.entities is not None:
         agent.blackboard.attended_entities = {entity.id: entity for entity in request.entities}
+        agent.recall.entity_snapshots |= {entity.id: entity for entity in request.entities}
         agent.blackboard.update_tool_arguments()
     if request.tools_state is not None:
         agent.blackboard.update_tool_state(request.tools_state)
 
-    agent.recall.update_entity_snapshots(request.event.entity_snapshots)
     op_feed_event(agent, request.event)
     
     return "ok"
@@ -164,14 +164,19 @@ def feeback_request(agent_id: str, request: FeedbackRequest):
 
 @app.post("/simulation/agents/{agent_id}/next_action", response_model=NextActionResponse)
 def next_action(agent_id: str, request: NextActionRequest):
+    print("ola1")
     agent = sim.get_agent(agent_id)
     signal, action = "", None
     correction = request.correction
+
+    print("ola2")
 
     from pathlib import Path
     output_file = Path(f"service_logs/{run_log_name}/{get_prompt_log_counter()}")
     output_file.mkdir(exist_ok=True, parents=True)
     agent.log_snapshot()
+
+    print("ola3")
         
     while signal != "ok" and action is None:
         signal, action = agent.plan.dequeue_action()
@@ -186,11 +191,15 @@ def next_action(agent_id: str, request: NextActionRequest):
             correction = False
             op_ground(agent, True)
 
+    print("ola4")
+
     assert(action is not None)
 
     is_affordance = action.name == "execute_affordance"
     tool_call = action
     target_entity_id = None
+
+    print("ola5")
 
     if is_affordance:
         parts = str(action.arguments["affordance_id"]).split(".")
@@ -200,12 +209,15 @@ def next_action(agent_id: str, request: NextActionRequest):
             arguments = action.arguments
         )
 
+    print("ola6")
+
     response = NextActionResponse(
         tool_call = tool_call,
         is_affordance = is_affordance,
         target_entity_id = target_entity_id
     )
 
+    print("ola7")
     print(f"NEXT_ACTION:\n{json.dumps(tool_call.dict(), indent=4)}")
 
     return response

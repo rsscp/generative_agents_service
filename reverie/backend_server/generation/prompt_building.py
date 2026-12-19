@@ -130,7 +130,7 @@ def create_routines_sec(routines: list[AgentRoutine]) -> str:
 
 
 def create_goal_sec(goal: str) -> str:
-    result = "# Goal\n"
+    result = "# Goal\n\n"
     result += goal + "\n\n"
 
     return result
@@ -143,16 +143,22 @@ def create_state_sec(state: Dict) -> str:
     return result
 
 
-def create_memory_sec(memory: Dict) -> str:
-    result = "# Memory\n"
-    result += json.dumps(memory, indent=4, ensure_ascii=False) + "\n\n"
+def create_memory_sec(memory: list[str]) -> str:
+    result = "# Memory\n\n"
+    result += "\n\n".join(memory) + "\n\n"
 
     return result
 
 
-def create_entities_sec(entities: list[Dict]):
-    result = "# Entity Instances\n"
-    result += json.dumps(entities, indent=4, ensure_ascii=False) + "\n\n"
+def create_entities_sec(entities: dict[str, tuple[bool, str]]):
+    result = "# Entity Instances\n\n"
+
+    for k, pair in entities.items():
+        result += k
+        result += "[MEMORY OF ENTITY]\n" if not pair[0] else "\n"
+        result += pair[1] + "\n"
+        
+    result += "\n"
 
     return result
 
@@ -190,7 +196,7 @@ def create_task_sec(
     plan_task: Optional[Dict] = None,
     actions_taken: Optional[list[ToolCall]] = None
 ) -> str:
-    result = "# Task\n"
+    result = "# Task\n\n"
 
     if plan_task is not None:
         result += f"The task being deconstruncted is:\n{json.dumps(plan_task, indent=4, ensure_ascii=False)}\n"
@@ -213,7 +219,7 @@ def create_userprompt_tools(tools: Dict[str, ToolSimplified]):
     for t in tools.values():
         tools_string += t.name + "(" + ", ".join(t.arguments.keys()) + ")"
     
-        if t.enabled:
+        if t.enabled and len(t.arguments.items()) > 0:
             tools_string += "\n" + "\n".join([
                 arg + " ∈ {" + ", ".join(info.enum) + "}"
                 for arg, info in t.arguments.items()
