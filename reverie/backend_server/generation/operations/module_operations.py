@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field
 
 from persona.aid import AgentRoutine, ChatMessage, FeedbackProcessingSchema, GroundingSequence, Schema, ThoughtAndSuggestionSchema, Tool, ToolCall, ToolSimplified
-from generation.prompt_building import *
+from generation.prompt_building.prompt_building import *
 from generation.requests import llm_request
 from persona.aid import CoreNode
 from persona.aid import ChatMessage
@@ -98,23 +98,23 @@ def gen_grounding(
     log_code: str = "ground"
 
     system_prompt = create_instructions_sec([
-        "Recent thoughts only describes thoughts that might not have been acted on, so analyse the world state described by State and Entity Instances to determine what progress has been made towards your goal",
-        "Tools marked [NOT AVAILABLE] are known actions that cannot currently be executed. They may be considered for future actions, but must never be selected as the next immediate action."
+        "Current Thought is your previous interpretation of the situation and might not have been acted on. Sequence of Performed Actions lists the actions that were actually executed, marked ✓ if they succeeded or FAILED if they did not take effect. Use it together with the world state described by State and Entity Instances to determine what progress has been made towards your goal",
+        "Tools marked [NOT AVAILABLE] are known actions that cannot currently be executed. They may be considered for future actions, but must never be selected as the next immediate action"
     ]) + create_mainschema_sec(json.dumps(ThoughtAndSuggestionSchema.schema(), indent=4))
 
     user_prompt = \
         create_state_sec(relevant_state) \
         + create_memory_sec(context) \
         + create_entities_sec(entities) \
-        + create_recent_thoughts_sec(agent.recall.recent_thoughts) \
+        + create_performed_actions_sec(agent.blackboard.performed_actions, agent.blackboard.performed_actions_truncated) \
+        + create_current_thought_sec(agent.recall.current_thought) \
         + create_userprompt_tools(agent.blackboard.generic_tools) \
         + create_goal_sec(agent.plan.goal) \
         + create_task_sec("Answer according to the provided response schema")#"Continue the thought sequence in Recent Thoughts by adding a thought derived from your goals, memories, previous thoughts and the current state of the world. Also finish with a suggestion to what the next immediate action should be, for example in the format: 'Next call: <chosen action>'.")
         #+ create_mainschema_sec(CustomSchemaA.schema_json(indent=4))
         #+ create_current_task_sec(plan_task) \
 
-    if failed_action is not None:
-        user_prompt += create_failed_action_sec(failed_action)
+    # Failed actions are now shown as FAILED in the Sequence of Performed Actions, so no separate Errors section is added
 
     tools = [Tool.create(t) for t in agent.blackboard.generic_tools.values()]
 

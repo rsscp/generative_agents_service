@@ -44,11 +44,11 @@ def op_ground(agent: Agent, correction: bool):
         failed_action
     ) #TODO include in gen the logic for this to addon actions instead of generating an entirely new sequence. Or make the agent plan one action at a time, at the request of the client
 
-    agent.recall.add_recent_thought(reasoning.dict())
+    agent.recall.set_current_thought(reasoning.thought)
     
     if calls is not None:
         agent.plan.enqueue_actions(calls)
-        agent.plan.do_log_actions(SegmentedGround(reasoning=agent.recall.recent_thoughts, calls=calls))
+        agent.plan.do_log_actions(SegmentedGround(reasoning=[reasoning.dict()], calls=calls))
     else:
         raise Exception("Grounding operation failed")
 

@@ -13,7 +13,7 @@
                 "--port", "8080"
             ],
             "env": {
-                "AGENT_LOG_FILE": "testing9",
+                "AGENT_LOG_FILE": "testing11",
                 "API_CHOICE": "groq-gpt-120b"
             },
             "cwd": "${workspaceFolder}/reverie/backend_server",

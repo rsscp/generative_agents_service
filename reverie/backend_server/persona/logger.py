@@ -3,6 +3,7 @@ import os
 from typing import Dict, Literal, Optional
 from pydantic import BaseModel, Field
 from pathlib import Path
+from datetime import datetime
 
 from persona.aid import Tool
 
@@ -63,5 +64,22 @@ class OperationLogger:
             f.write(content_txt)
 
 
+class RuntimeErrorLogger:
+    # General server runtime errors, separate from the logs of agent operations (grounding, planning, ...)
+
+    def __init__(self, run_name: str):
+        self.run_name = run_name
+
+    def log(self, source: str, message: str):
+        folder = Path(f'service_logs/{self.run_name}')
+        folder.mkdir(exist_ok=True, parents=True)
+
+        with open(folder / 'runtime_errors.log', 'a', encoding="utf-8") as f:
+            f.write(f"{datetime.now().isoformat(timespec='seconds')} [{source}] {message}\n")
+
+
 global current_run_logger
 current_run_logger = OperationLogger(os.getenv("AGENT_LOG_FILE", "default"))
+
+global runtime_error_logger
+runtime_error_logger = RuntimeErrorLogger(os.getenv("AGENT_LOG_FILE", "default"))

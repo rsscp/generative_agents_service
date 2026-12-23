@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from persona.aid import CoreNode
 from standard import STANDARD_MEMORY_SECTIONS
+from persona.logger import runtime_error_logger
 
 sys.path.append('../../')
 
@@ -22,7 +23,7 @@ import datetime
 from global_methods import *
 from typing import Dict, Optional
 from persona.memory_structures.memory_blocks.memory_box import CacheBox, MemoryBox, node_from_core
-from persona.memory_structures.memory_blocks.node import MemoryNode, extract_ids
+from persona.memory_structures.memory_blocks.node import InconsistentMemoryNode, MemoryNode, extract_ids
 from persona.memory_structures.associative_memory import ConceptNode
 from persona.aid import Entity
 
@@ -77,7 +78,7 @@ class Recall:
     self.core: list[MemoryNode] = [node_from_core(node) for node in core_nodes]
     self.memory: MemoryBox = MemoryBox(node_sections)
     self.cache: CacheBox = CacheBox({sec: [] for sec in node_sections.keys()})
-    self.recent_thoughts: list[dict] = []
+    self.current_thought: Optional[str] = None # Thought from the latest grounding operation, replaced on every grounding
     self.entity_snapshots: Dict[str, Entity] = {entity.id: entity for entity in entities}
 
 
@@ -136,30 +137,43 @@ class Recall:
     return result
 
 
-  def add_recent_thought(self, thought: dict):
-    if len(self.recent_thoughts) > 10: # turn 10 into a variable that is part of configuration
-      self.recent_thoughts.pop(0)
-    self.recent_thoughts.append(thought)
+  def set_current_thought(self, thought: str):
+    self.current_thought = thought
   
 
-  def add_task_progress(self, task: str):
-    node = node_from_core(CoreNode(
-      description = task,
-      entity_snapshots = {id: format_entity_description(self.entity_snapshots[id]) for id in extract_ids(task)}
-    ))
+  def snapshots_for(self, description: str) -> Dict[str, str]:
+    # Snapshots of every known entity mentioned in the description. Unknown ids are left out,
+    # which makes the node fail its consistency check so the memory is rejected
+    return {
+      id: self.entity_snapshots[id].format_entity_description()
+      for id in extract_ids(description)
+      if id in self.entity_snapshots
+    }
 
-    self.memory.add("completed_tasks", node)
-    self.cache.add("completed_tasks", node)
+
+  def add_described_memory(self, section: str, description: str) -> bool:
+    # Creates a memory written by the server itself, with snapshots taken from entity_snapshots,
+    # and adds it to both memory and cache. A memory mentioning an unknown entity id is discarded and logged
+    try:
+      node = node_from_core(CoreNode(
+        description = description,
+        entity_snapshots = self.snapshots_for(description)
+      ))
+    except InconsistentMemoryNode as error:
+      runtime_error_logger.log(f"recall.{section}", f"Memory discarded: {error}")
+      return False
+
+    self.memory.add(section, node)
+    self.cache.add(section, node)
+    return True
 
 
-  def add_error(self, error: str):
-    node = node_from_core(CoreNode(
-      description = error,
-      entity_snapshots = {id: format_entity_description(self.entity_snapshots[id]) for id in extract_ids(error)}
-    ))
-    
-    self.memory.add("errors", node)
-    self.cache.add("errors", node)
+  def add_task_progress(self, task: str) -> bool:
+    return self.add_described_memory("completed_tasks", task)
+
+
+  def add_error(self, error: str) -> bool:
+    return self.add_described_memory("errors", error)
 
 
   def update(self, curr_time: float, new_batch: Optional[Dict[str, list[CoreNode]]]):

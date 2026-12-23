@@ -33,8 +33,9 @@ from persona.cognitive_modules.reflect import *
 from persona.cognitive_modules.execute import *
 from persona.cognitive_modules.converse import *
 
-from typing import Dict, Any, Optional
+from typing import Callable, Dict, Any, Optional
 from threading import Lock
+import json
 
 from persona.memory_structures.blackboard import Blackboard
 from persona.memory_structures.recall import Recall
@@ -103,14 +104,16 @@ class Plan:
   def enqueue_actions(self, actions: list[ToolCall]):
     self.steps[0].actions += actions
 
-  def dequeue_action(self) -> tuple[str, Optional[ToolCall]]:
+  def dequeue_action(self, on_task_completed: Optional[Callable[[PlanStep], None]] = None) -> tuple[str, Optional[ToolCall]]:
     if len(self.steps) == 0:
       return "needs_plan", None
     elif len(self.steps[0].actions) == 0:
       return "needs_ground", None
     elif self.steps[0].actions[0].name == "completed_task":
-      self.steps.pop(0)
-      return self.dequeue_action()
+      completed_step = self.steps.pop(0)
+      if on_task_completed is not None:
+        on_task_completed(completed_step)
+      return self.dequeue_action(on_task_completed)
     else:
       self.current_action = self.steps[0].actions[0]
       self.steps[0].actions.pop(0)
@@ -367,6 +370,17 @@ class Agent:
     #log_json(agent_json, "agent_snapshot")
 
 
+  def complete_task(self, step: PlanStep):
+    # Called when completed_task is dequeued: the finished task is summarized as a memory
+    # and the short term action sequence is cleared, since the agent moves on to a different task
+    task_description = step.task.get("broad_task") if isinstance(step.task, dict) else None
+    if not task_description:
+      task_description = json.dumps(step.task, ensure_ascii=False)
+
+    self.recall.add_task_progress(f"Completed task: {task_description}")
+    self.blackboard.clear_performed_actions()
+
+
   def set_plan(self, routine: AgentRoutine, goal: str): #TODO is this the best solution? This trusts that set_plan is called imidietly after create_agent and only then is the agent valid
     self.plan = Plan(routine, goal)
 
@@ -559,6 +573,8 @@ class AgentSetup:
       reflection = self.reflect_settings,
       interaction = self.interact_settings
     )
+
+    self.blackboard.set_action_sequence_size(self.config.action_sequence_size)
 
     return Agent(
       self.blackboard,

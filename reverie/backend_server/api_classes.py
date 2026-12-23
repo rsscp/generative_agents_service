@@ -82,6 +82,7 @@ class FeedbackRequest(BaseModel):
     tools_state: Optional[Dict[str, bool]]
     entities: Optional[list[Entity]] = None
     event: CoreNode
+    action_success: Optional[bool] = None # Result of the last action returned by next_action. None when the feedback is not the result of an action
 
 
 class InteractRequest(ProactiveRequest):

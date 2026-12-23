@@ -1,4 +1,4 @@
-from typing import Dict, Optional
+from typing import Dict, Iterable, Optional
 
 from persona.aid import Property, AgentRoutine, Schema, Tool, ToolCall, ToolSimplified
 from persona.memory_structures.memory_blocks.node import MemoryNode
@@ -170,6 +170,35 @@ def create_recent_thoughts_sec(thoughts: list[dict]):
     return result
 
 
+def create_current_thought_sec(thought: Optional[str]) -> str:
+    # Left out entirely while there is no thought yet (before the first grounding operation)
+    if not thought:
+        return ""
+
+    return "# Current Thought\n\n" + thought + "\n\n"
+
+
+def format_tool_call(call: ToolCall) -> str:
+    args = ", ".join(f"{name}={value}" for name, value in call.arguments.items())
+    return f"{call.name}({args})"
+
+
+def create_performed_actions_sec(actions: Iterable[tuple[ToolCall, bool]], truncated: bool = False) -> str:
+    # Left out entirely while no action has been performed since the last clear
+    actions = list(actions)
+    if len(actions) == 0:
+        return ""
+
+    lines: list[str] = []
+    if truncated:
+        lines.append("...") # Marks that older actions exist, does not count towards the sequence size
+
+    for call, success in actions:
+        lines.append(format_tool_call(call) + (" ✓" if success else " FAILED"))
+
+    return "# Sequence of Performed Actions\n\n" + "\n↓\n".join(lines) + "\n\n"
+
+
 def create_affordances_sec(affordances: list[Dict]):
     result = "# Entity Affordances\n"
     result += json.dumps(affordances, indent=4, ensure_ascii=False) + "\n\n"
@@ -191,17 +220,8 @@ def create_core_nodes_sec(core_nodes: list[MemoryNode]) -> str:
     return result
 
 
-def create_task_sec(
-    task: str,
-    plan_task: Optional[Dict] = None,
-    actions_taken: Optional[list[ToolCall]] = None
-) -> str:
+def create_task_sec(task: str) -> str:
     result = "# Task\n\n"
-
-    if plan_task is not None:
-        result += f"The task being deconstruncted is:\n{json.dumps(plan_task, indent=4, ensure_ascii=False)}\n"
-    if actions_taken is not None:
-        result += f"The tool calls in this list have already been executed:\n{json.dumps([action.dict() for action in actions_taken], indent=4, ensure_ascii=False)}\n"
 
     return result + task
 

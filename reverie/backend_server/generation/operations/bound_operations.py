@@ -1,7 +1,7 @@
 import json
 from typing import Dict, Optional
 from persona.memory_structures.memory_blocks.node import MemoryNode
-from generation.prompt_building import create_core_nodes_sec, create_instructions_sec, create_mainschema_sec, create_object_sec, create_task_sec
+from generation.prompt_building.prompt_building import create_core_nodes_sec, create_instructions_sec, create_mainschema_sec, create_object_sec, create_task_sec
 from persona.aid import Schema
 
 

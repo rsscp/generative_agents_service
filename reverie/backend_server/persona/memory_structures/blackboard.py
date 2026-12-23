@@ -7,6 +7,7 @@ Description: Defines the short-term memory module for generative agents.
 import datetime
 import json
 import sys
+from collections import deque
 
 from persona.memory_structures.memory_blocks.memory_box import MemoryBox
 sys.path.append('../../')
@@ -14,7 +15,7 @@ sys.path.append('../../')
 from global_methods import *
 from typing import Dict, Any
 from threading import Lock
-from persona.aid import Entity, Tool, PlanStep, ToolSimplified
+from persona.aid import Entity, Tool, PlanStep, ToolSimplified, ToolCall
 
 class ReflectionConfig:
     recency_weight = 1
@@ -40,6 +41,10 @@ class Blackboard:
     self.state = state
     self.attended_entities: Dict[str, Entity] = {entity.id: entity for entity in entities}
     self.generic_tools: Dict[str, ToolSimplified] = {}
+
+    # Short term sequence of executed tool calls and their results (True = success)
+    self.performed_actions: deque[tuple[ToolCall, bool]] = deque(maxlen=5)
+    self.performed_actions_truncated: bool = False # True when older actions were dropped since the last clear
 
     # Reflection
     self.reflection_config = ReflectionConfig()
@@ -77,6 +82,24 @@ class Blackboard:
       ]
 
       p.enum = valid_entity_ids
+
+
+  def set_action_sequence_size(self, size: int):
+    with self.lock:
+      self.performed_actions = deque(self.performed_actions, maxlen=max(1, size))
+
+
+  def add_performed_action(self, action: ToolCall, success: bool):
+    with self.lock:
+      if len(self.performed_actions) == self.performed_actions.maxlen:
+        self.performed_actions_truncated = True
+      self.performed_actions.append((action, success))
+
+
+  def clear_performed_actions(self):
+    with self.lock:
+      self.performed_actions.clear()
+      self.performed_actions_truncated = False
 
 
   def update_tool_state(self, tools_state: Dict[str, bool]):

@@ -156,6 +156,8 @@ def feeback_request(agent_id: str, request: FeedbackRequest):
         agent.blackboard.update_tool_arguments()
     if request.tools_state is not None:
         agent.blackboard.update_tool_state(request.tools_state)
+    if request.action_success is not None and agent.plan.current_action is not None:
+        agent.blackboard.add_performed_action(agent.plan.current_action, request.action_success)
 
     op_feed_event(agent, request.event)
     
@@ -179,7 +181,7 @@ def next_action(agent_id: str, request: NextActionRequest):
     print("ola3")
         
     while signal != "ok" and action is None:
-        signal, action = agent.plan.dequeue_action()
+        signal, action = agent.plan.dequeue_action(agent.complete_task)
         if signal == "needs_plan":
             op_plan(agent)
         elif signal == "needs_ground":

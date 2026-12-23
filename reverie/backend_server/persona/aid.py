@@ -62,8 +62,7 @@ class Tool(BaseModel):
 
 
 class Configuration(BaseModel): #TODO complete
-    config_1: str
-    config_2: int
+    action_sequence_size: int = 5 # Max number of performed actions kept in the blackboard and shown in grounding prompts
 
 
 class SchemaField(BaseModel):
@@ -153,10 +152,9 @@ class ChatMessage(BaseModel):
 
 
 class FeedbackProcessingSchema(BaseModel):
-    thought: str = Field(description="String representing a thought that continues Recent Thoughts, derived from your goals, memories, previous thoughts, current state of the world and the newly perceived Event")
     poignancy: int = Field(description="Integer value between 0 and 100 representing the overall importance of the event presented at Event")
 
 
 class ThoughtAndSuggestionSchema(BaseModel):
-    thought: str = Field(description="String representing a thought that continues Recent Thoughts by analysing your goals, memories and the current state of the world and determining the current situation, in order to aid the choice of the next action")
+    thought: str = Field(description="String representing your current thought, replacing Current Thought, obtained by analysing your goal, memories, the current state of the world and the Sequence of Performed Actions to determine the current situation, in order to aid the choice of the next action")
     next_action_suggestion: ToolCall = Field(description="Suggestion of what the next immediate action should be, considering the available tools")

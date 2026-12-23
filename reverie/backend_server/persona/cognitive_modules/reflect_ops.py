@@ -38,7 +38,6 @@ def process_event(agent: Agent, event: CoreNode):
 
   processing = gen_node_poignancy(agent, context, entities, event.description)
 
-  agent.recall.add_recent_thought(processing.dict())
   agent.blackboard.importance_accumulator -= processing.poignancy
   agent.blackboard.events_since_reflection += 1
 
@@ -68,13 +67,5 @@ def reflect(agent: Agent):
 
   #TODO to fill entities_snapshot, I need the agent to maintain snapshots of entities, which is basically what already happens with entity knowledge, but there should be two entity datastructures, one in blackboard with only currently attended entities and their actual current state and another in recall that assumes entries are outdated snapshots of entites, meaning it can even have various entries for the same object.
 
-  snapshots = {k: format_entity_description(agent.recall.entity_snapshots[k]) for k in response.entities_mentioned}
-  
-  agent.recall.memory.add_core("thoughts", CoreNode(
-    description = response.description,
-    entity_snapshots = snapshots
-  ))
-  agent.recall.cache.add_core("thoughts", CoreNode(
-    description = response.description,
-    entity_snapshots = snapshots
-  ))
+  # Snapshots are taken for the ids written in the thought's description, the node is discarded and logged if one is unknown
+  agent.recall.add_described_memory("thoughts", response.description)

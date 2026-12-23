@@ -3,6 +3,9 @@ import time
 from persona.agent import Agent, AgentSetup
 
 
+PROMPT_EXCLUDED_SECTIONS = {"events"}
+
+
 def get_op_foundations(agent: Agent):
     core = agent.recall.core
     cache = agent.recall.cache
@@ -24,7 +27,11 @@ def get_op_foundations(agent: Agent):
         context.append(node.core.description)
         known_entity_keys.union(node.core.entity_snapshots.keys())
 
-    for sec in cache.sections.values():
+    for sec_name, sec in cache.sections.items():
+        # Feedback events are still stored and processed, but they are not shown in prompts.
+        # The Sequence of Performed Actions (blackboard) replaces them as the record of recent actions.
+        if sec_name in PROMPT_EXCLUDED_SECTIONS:
+            continue
         for node in sec.values():
             context.append(node.core.description)
             known_entity_keys.union(node.core.entity_snapshots.keys())
@@ -50,15 +57,8 @@ def get_op_foundations_setup(agent: AgentSetup):
 
     core = agent.recall.core
     state = {key: agent.blackboard.state[key] for key in agent.plan_settings.contract.state_keys}
-    context = {
-        "core": [
-            {
-                "memory": node.core.description,
-                "entity_snapshots": node.core.entity_snapshots
-            }
-            for node in core
-        ]
-    }
+    # Same shape as get_op_foundations: a list of memory descriptions, which is what create_memory_sec expects
+    context: list[str] = [node.core.description for node in core]
 
     return state, context
 
